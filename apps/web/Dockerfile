@@ -4,11 +4,13 @@ RUN corepack enable
 
 FROM base AS deps
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 RUN pnpm install --filter @supplysphere/web --frozen-lockfile
 
 FROM deps AS builder
 COPY apps/web ./apps/web
+RUN mkdir -p /app/apps/web/public
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN pnpm --filter @supplysphere/web build
