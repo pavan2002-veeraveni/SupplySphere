@@ -1,0 +1,10 @@
+# SupplySphere Domain Ownership
+* @supplysphere-architecture
+/apps/api/prisma/ @supplysphere-db-architect @supplysphere-security
+/apps/api/src/modules/inventory/ @supplysphere-db-architect @supplysphere-backend
+/apps/api/src/modules/work-orders/ @supplysphere-manufacturing @supplysphere-backend
+/apps/api/src/modules/auth/ @supplysphere-security
+/apps/planning-service/ @supplysphere-python-mrp
+/apps/web/ @supplysphere-frontend
+/.github/ @supplysphere-devops
+/infrastructure/ @supplysphere-devops

@@ -1,0 +1,149 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: supplysphere-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-supplysphere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-supplysphere_dev_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-supplysphere}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/scripts/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-supplysphere} -d ${POSTGRES_DB:-supplysphere}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - supplysphere-internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: supplysphere-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - supplysphere-internal
+
+  planning-service:
+    build:
+      context: ./apps/planning-service
+      dockerfile: Dockerfile
+    container_name: supplysphere-planning
+    restart: unless-stopped
+    environment:
+      PLANNING_PORT: 8000
+      PLANNING_DATABASE_URL: postgresql://${POSTGRES_USER:-supplysphere}:${POSTGRES_PASSWORD:-supplysphere_dev_pass}@postgres:5432/${POSTGRES_DB:-supplysphere}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-dev_internal_service_key_change_me}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - supplysphere-internal
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: supplysphere-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      API_PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-supplysphere}:${POSTGRES_PASSWORD:-supplysphere_dev_pass}@postgres:5432/${POSTGRES_DB:-supplysphere}?schema=public
+      REDIS_URL: redis://redis:6379
+      PLANNING_SERVICE_URL: http://planning-service:8000
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-dev_internal_service_key_change_me}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev_access_secret_min_32_characters_long}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev_refresh_secret_min_32_characters_long}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      WEBHOOK_SIGNING_SECRET: ${WEBHOOK_SIGNING_SECRET:-dev_webhook_secret}
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      planning-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - supplysphere-internal
+      - supplysphere-edge
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: supplysphere-worker
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-supplysphere}:${POSTGRES_PASSWORD:-supplysphere_dev_pass}@postgres:5432/${POSTGRES_DB:-supplysphere}?schema=public
+      REDIS_URL: redis://redis:6379
+      WEBHOOK_SIGNING_SECRET: ${WEBHOOK_SIGNING_SECRET:-dev_webhook_secret}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - supplysphere-internal
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: supplysphere-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api/v1}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    networks:
+      - supplysphere-edge
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  supplysphere-internal:
+    driver: bridge
+  supplysphere-edge:
+    driver: bridge

@@ -1,0 +1,136 @@
+name: SupplySphere CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  quality_and_types:
+    name: Format, ESLint & TypeScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+  backend_tests:
+    name: Express API & Concurrency Tests
+    runs-on: ubuntu-latest
+    needs: quality_and_types
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @supplysphere/api exec prisma validate
+      - run: pnpm test:api
+
+  frontend_tests_and_build:
+    name: Next.js Tests & Production Build
+    runs-on: ubuntu-latest
+    needs: quality_and_types
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:web
+      - run: pnpm --filter @supplysphere/web build
+
+  python_planning_tests:
+    name: FastAPI MRP & Analytics Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r apps/planning-service/requirements.txt
+      - run: python -m pytest apps/planning-service/tests -v
+
+  migration_and_security_scan:
+    name: Prisma Migration Validation & Dependency Security Scan
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: supplysphere
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: supplysphere_ci
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Validate PostgreSQL migrations
+        env:
+          DATABASE_URL: postgresql://supplysphere:ci_password@localhost:5432/supplysphere_ci?schema=public
+        run: |
+          pnpm --filter @supplysphere/api exec prisma migrate deploy
+          pnpm --filter @supplysphere/api prisma:seed
+      - name: Dependency audit (high/critical)
+        run: pnpm audit --audit-level=high
+
+  docker_build:
+    name: Docker Multi-Service Image Build
+    runs-on: ubuntu-latest
+    needs: [backend_tests, frontend_tests_and_build, python_planning_tests, migration_and_security_scan]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
+
+  deploy_staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: docker_build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Staging deployment triggered for commit ${{ github.sha }}"
+
+  deploy_production:
+    name: Production Release (Approval Required)
+    runs-on: ubuntu-latest
+    needs: deploy_staging
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Production release approved and deployed for commit ${{ github.sha }}"

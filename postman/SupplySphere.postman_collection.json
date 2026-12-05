@@ -1,0 +1,168 @@
+{
+  "info": {
+    "name": "SupplySphere Manufacturing ERP API v1",
+    "_postman_id": "supplysphere-api-v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Complete Postman collection for SupplySphere end-to-end procurement, warehouse, manufacturing, quality, dispatch, and analytics workflows."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "accessToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"admin@supplysphere.local\",\"password\":\"SupplySphere!2026\"}"
+            }
+          }
+        },
+        {
+          "name": "Get Current User",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Suppliers & Procurement",
+      "item": [
+        {
+          "name": "List Suppliers",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
+          "name": "Create Purchase Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/purchase-orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"plantId\":\"plant-detroit\",\"supplierId\":\"sup-apex-motors\",\"items\":[{\"materialId\":\"mat-motor\",\"uomId\":\"uom-ea\",\"orderedQty\":20,\"unitPrice\":145}]}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Goods Receipts & Inventory",
+      "item": [
+        {
+          "name": "Get Inventory Balances",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/inventory/balances"
+          }
+        },
+        {
+          "name": "Get Inventory Ledger",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/inventory/ledger"
+          }
+        },
+        {
+          "name": "Post Stock Adjustment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/inventory/adjustments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"warehouseId\":\"wh-detroit-main\",\"materialId\":\"mat-motor\",\"quantityDelta\":5,\"reason\":\"Cycle count\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "BOM, MRP & Work Orders",
+      "item": [
+        {
+          "name": "List BOMs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/bom"
+          }
+        },
+        {
+          "name": "Run MRP Calculation",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/planning/mrp/run",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"demands\":[{\"productId\":\"prod-pump-x100\",\"quantity\":100}]}"
+            }
+          }
+        },
+        {
+          "name": "List Work Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/work-orders"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Quality & Dispatch",
+      "item": [
+        {
+          "name": "List Quality Inspections",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/quality/inspections"
+          }
+        },
+        {
+          "name": "Trace Batch Genealogy",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/production/batches/batch-1001/genealogy"
+          }
+        },
+        {
+          "name": "List Dispatch Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/dispatch"
+          }
+        }
+      ]
+    }
+  ]
+}
