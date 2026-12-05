@@ -33,3 +33,9 @@ logs/
 .DS_Store
 Thumbs.db
 tmp/
+
+# Vercel
+.vercel/
+
+.vercel
+.env*

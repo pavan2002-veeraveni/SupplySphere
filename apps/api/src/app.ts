@@ -34,11 +34,27 @@ import { sendError } from './utils/response.js';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
+
+  const allowedOrigins = new Set(env.CORS_ORIGIN.split(',').map((o) => o.trim()));
+  for (const host of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    if (host) allowedOrigins.add(`https://${host}`);
+  }
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
     }),
   );
@@ -95,9 +111,13 @@ export function createApp() {
 
   const apiV1 = express.Router();
   apiV1.use(async (req, _res, next) => {
-    if (req.method === 'GET' && dbStore.mode === 'prisma') {
+    if (dbStore.mode === 'prisma') {
       try {
-        await dbStore.syncForRead();
+        if (req.method === 'GET') {
+          await dbStore.syncForRead();
+        } else {
+          await dbStore.ensureHydrated();
+        }
       } catch (err) {
         next(err);
         return;

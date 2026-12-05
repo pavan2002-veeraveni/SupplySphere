@@ -40,6 +40,8 @@ export class SupplySphereStore {
   public mode: 'prisma' | 'memory';
   private lockManager = new KeyedLockManager();
   private txChain: Promise<void> = Promise.resolve();
+  private hydrated = false;
+  private hydrationPromise: Promise<void> | null = null;
 
   constructor(initial?: SeedDataset, mode: 'prisma' | 'memory' = env.DATA_STORE_MODE) {
     this.mode = mode;
@@ -49,11 +51,23 @@ export class SupplySphereStore {
   async initFromPostgres(): Promise<void> {
     if (this.mode !== 'prisma') return;
     this.data = await hydrateFromPostgres(prisma);
+    this.hydrated = true;
+  }
+
+  async ensureHydrated(): Promise<void> {
+    if (this.mode !== 'prisma' || this.hydrated) return;
+    if (!this.hydrationPromise) {
+      this.hydrationPromise = this.initFromPostgres().finally(() => {
+        this.hydrationPromise = null;
+      });
+    }
+    await this.hydrationPromise;
   }
 
   async syncForRead(): Promise<void> {
     if (this.mode !== 'prisma') return;
     this.data = await hydrateFromPostgres(prisma);
+    this.hydrated = true;
   }
 
   reset(initial?: SeedDataset): void {

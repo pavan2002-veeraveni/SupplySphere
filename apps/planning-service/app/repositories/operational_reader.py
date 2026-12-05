@@ -1,23 +1,31 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
+import os
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from app.core.config import settings
+
+
+def _normalize_pg_url(raw_url: str) -> str:
+    parsed = urlparse(raw_url)
+    query_items = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "schema"]
+    scheme = "postgresql+psycopg" if parsed.scheme in ("postgresql", "postgres") else parsed.scheme
+    return urlunparse(parsed._replace(scheme=scheme, query=urlencode(query_items)))
 
 
 class OperationalReadRepository:
     """Read-only operational SQL repository for analytics and MRP snapshot queries."""
 
     def __init__(self, database_url: str | None = None):
-        self._database_url = database_url or settings.planning_database_url
+        env_fallback = os.getenv("PLANNING_DATABASE_URL") or os.getenv("DATABASE_URL")
+        self._database_url = database_url or env_fallback or settings.planning_database_url
         self._engine: Engine | None = None
 
     def _get_engine(self) -> Engine:
         if self._engine is None:
-            url = self._database_url
-            if url.startswith("postgresql://"):
-                url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+            url = _normalize_pg_url(self._database_url)
             self._engine = create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
         return self._engine
 

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "apps/web",
+      "framework": "nextjs"
+    },
+    "api": {
+      "root": "apps/api",
+      "entrypoint": "src/server.ts",
+      "buildCommand": "pnpm --filter @supplysphere/api exec prisma generate",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "planning",
+          "format": "url",
+          "env": "PLANNING_SERVICE_URL"
+        }
+      ]
+    },
+    "planning": {
+      "root": "apps/planning-service",
+      "entrypoint": "app/main.py"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/v1/(.*)", "destination": { "service": "api" } },
+    { "source": "/api/docs(.*)", "destination": { "service": "api" } },
+    { "source": "/api/openapi.json", "destination": { "service": "api" } },
+    { "source": "/health", "destination": { "service": "api" } },
+    { "source": "/ready", "destination": { "service": "api" } },
+    { "source": "/metrics", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
+}
