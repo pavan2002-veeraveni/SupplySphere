@@ -7,7 +7,7 @@
     },
     "api": {
       "root": "apps/api",
-      "entrypoint": "src/server.ts",
+      "entrypoint": "src/app.ts",
       "buildCommand": "pnpm --filter @supplysphere/api exec prisma generate",
       "bindings": [
         {
